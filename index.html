@@ -1,0 +1,158 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de ROI - Casa Helios</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="container mx-auto p-4 max-w-2xl">
+        <h1 class="text-3xl font-bold text-center mb-6">Calculadora de ROI - Casa Helios</h1>
+        <div class="bg-white p-6 rounded-lg shadow-md">
+            <div class="mb-4">
+                <label for="phase" class="block text-sm font-medium text-gray-700">Fase de Inversión</label>
+                <select id="phase" class="mt-1 block w-full p-2 border border-gray-300 rounded-md">
+                    <option value="1">Fase 1 (70/30 Split, Límite: $82,500)</option>
+                    <option value="2">Fase 2 (65/35 Split, Límite: $170,000)</option>
+                    <option value="3">Fase 3 (60/40 Split, Límite: $82,500)</option>
+                </select>
+            </div>
+            <div class="mb-4">
+                <label for="investment" class="block text-sm font-medium text-gray-700">Monto de Inversión (USD, Mínimo: $20,000)</label>
+                <input type="number" id="investment" class="mt-1 block w-full p-2 border border-gray-300 rounded-md" placeholder="Ej. 50000" min="20000">
+                <p id="investmentError" class="text-red-600 text-sm mt-1 hidden">El monto de inversión debe ser al menos $20,000.</p>
+            </div>
+            <div class="mb-4">
+                <label for="sellingPrice" class="block text-sm font-medium text-gray-700">Precio de Venta (USD)</label>
+                <select id="sellingPrice" class="mt-1 block w-full p-2 border border-gray-300 rounded-md">
+                    <option value="520000">$520,000</option>
+                    <option value="530000">$530,000</option>
+                    <option value="540000">$540,000</option>
+                    <option value="550000">$550,000</option>
+                    <option value="560000" selected>$560,000 (Estimado)</option>
+                    <option value="570000">$570,000</option>
+                    <option value="580000">$580,000</option>
+                    <option value="590000">$590,000</option>
+                    <option value="600000">$600,000</option>
+                    <option value="610000">$610,000</option>
+                    <option value="620000">$620,000</option>
+                    <option value="630000">$630,000</option>
+                    <option value="640000">$640,000</option>
+                    <option value="650000">$650,000</option>
+                    <option value="660000">$660,000</option>
+                </select>
+            </div>
+            <div class="mb-4">
+                <p id="phaseLimitError" class="text-red-600 text-sm mt-1 hidden"></p>
+            </div>
+            <button onclick="calculateROI()" class="w-full bg-blue-600 text-white p-2 rounded-md hover:bg-blue-700">Calcular ROI</button>
+            <div id="results" class="mt-6 hidden">
+                <h2 class="text-xl font-semibold mb-4">Resultados</h2>
+                <p><strong>Rendimiento Preferente (8%):</strong> <span id="preferredReturn"></span></p>
+                <p><strong>Participación en Utilidades:</strong> <span id="profitShare"></span></p>
+                <p><strong>Total Recibido:</strong> <span id="totalReceived"></span></p>
+                <p><strong>ROI Nominal:</strong> <span id="roi"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function calculateROI() {
+            const phase = document.getElementById('phase').value;
+            const investment = parseFloat(document.getElementById('investment').value);
+            const sellingPrice = parseFloat(document.getElementById('sellingPrice').value);
+
+            // Limpiar mensajes de error previos
+            document.getElementById('investmentError').classList.add('hidden');
+            document.getElementById('phaseLimitError').classList.add('hidden');
+            document.getElementById('results').classList.add('hidden');
+
+            // Validar inversión mínima y límites por fase
+            const phaseLimits = {
+                '1': 82500,
+                '2': 170000,
+                '3': 82500
+            };
+            if (!investment || investment < 20000) {
+                document.getElementById('investmentError').classList.remove('hidden');
+                return;
+            }
+            if (investment > phaseLimits[phase]) {
+                document.getElementById('phaseLimitError').textContent = `El monto de inversión excede el límite de $${phaseLimits[phase].toLocaleString()} para la Fase ${phase}.`;
+                document.getElementById('phaseLimitError').classList.remove('hidden');
+                return;
+            }
+
+            // Costos fijos del proyecto
+            const totalProjectCost = 427518;
+            const sellingExpenses = sellingPrice * 0.05; // 5% gastos de venta
+            const preferredReturnRate = 0.08;
+            const totalCapital = 335000; // Total capital: $82,500 + $170,000 + $82,500
+
+            // Definir splits y porcentajes de utilidades por fase
+            const splits = {
+                '1': { lpSplit: 0.70, profitSharePercentage: 0.175, phaseCapital: 82500 },
+                '2': { lpSplit: 0.65, profitSharePercentage: 0.325, phaseCapital: 170000 },
+                '3': { lpSplit: 0.60, profitSharePercentage: 0.15, phaseCapital: 82500 }
+            };
+
+            // Calcular retornos
+            const preferredReturn = investment * preferredReturnRate;
+            const totalPreferredReturn = totalCapital * preferredReturnRate; // Preferente total para todos los LPs
+            const netProfit = sellingPrice - totalProjectCost - sellingExpenses - totalPreferredReturn;
+            const investmentProportion = investment / splits[phase].phaseCapital;
+            const profitShare = splits[phase].profitSharePercentage * netProfit * investmentProportion;
+            const totalReceived = investment + preferredReturn + profitShare;
+            const roi = ((totalReceived - investment) / investment) * 100;
+
+            // Mostrar resultados
+            document.getElementById('preferredReturn').textContent = `$${preferredReturn.toFixed(2)}`;
+            document.getElementById('profitShare').textContent = `$${profitShare.toFixed(2)}`;
+            document.getElementById('totalReceived').textContent = `$${totalReceived.toFixed(2)}`;
+            document.getElementById('roi').textContent = `${roi.toFixed(2)}%`;
+
+            document.getElementById('results').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
